@@ -1167,12 +1167,59 @@ async def tweet(ctx):
     await ctx.send(link, view=TweetView())
 
 
+# ---------------- Gamertag ----------------
+# /gamertag gives you a random old-Xbox-style gamertag and sets it as your nickname if it can.
+
+GAMERTAG_WORDS_1 = [
+    "Combed", "Truthful", "Excited", "Counted", "Soggy", "Polite", "Folded", "Moist", "Sleepy", "Gentle",
+    "Laminated", "Frozen", "Honest", "Buttered", "Spicy", "Rented", "Damp", "Invisible", "Toasted", "Nervous",
+    "Shiny", "Borrowed", "Sincere", "Grumpy", "Ancient", "Salted", "Wobbly", "Tactical", "Humble", "Crispy",
+    "Melted", "Legal", "Recycled", "Fluffy", "Haunted", "Stapled", "Lukewarm", "Expired", "Curious", "Glazed",
+    "Microwaved", "Patient", "Elderly", "Sudden", "Ironed", "Dusty", "Vintage", "Pickled", "Certified", "Lonely",
+    "Furious", "Squeaky", "Baked", "Organic", "Sticky", "Reformed", "Bashful", "Upside", "Quiet", "Hollow",
+]
+GAMERTAG_WORDS_2 = [
+    "Pencil", "Socket", "Trout", "Cannon", "Lamp", "Waffle", "Spoon", "Toaster", "Ottoman", "Pigeon",
+    "Stapler", "Mailbox", "Crouton", "Gravy", "Doorknob", "Walrus", "Bucket", "Muffin", "Faucet", "Tractor",
+    "Sock", "Cabbage", "Hamster", "Radiator", "Noodle", "Blender", "Pretzel", "Goose", "Mattress", "Thimble",
+    "Lobster", "Envelope", "Teapot", "Shovel", "Ferret", "Pancake", "Ladder", "Gnome", "Cactus", "Kettle",
+    "Raccoon", "Sandal", "Biscuit", "Hubcap", "Turnip", "Accordion", "Platypus", "Hinge", "Meatloaf", "Bagel",
+    "Moose", "Spatula", "Pebble", "Tuba", "Lasagna", "Clam", "Scooter", "Pickle", "Coaster", "Burrito",
+]
+
+
+def random_gamertag():
+    word1, word2 = random.choice(GAMERTAG_WORDS_1), random.choice(GAMERTAG_WORDS_2)
+    number = random.choice([
+        str(random.randint(1, 99)),          # 7, 84
+        str(random.randint(100, 999)),       # 753
+        str(random.randint(1700, 2009)),     # 1776, 1997
+        f"{random.randint(80, 99)}",         # 97
+    ])
+    return f"{word1}{word2}{number}"[:32]   # Discord nicknames max out at 32 characters
+
+
+@bot.hybrid_command()
+async def gamertag(ctx):
+    """Gives you a random old Xbox style gamertag (and sets it as your nickname if it can)."""
+    tag = random_gamertag()
+    if ctx.guild is None:
+        await ctx.send(f"🎮 Your new gamertag is **{tag}**")
+        return
+    try:
+        await ctx.author.edit(nick=tag, reason="/gamertag")
+        await ctx.send(f"🎮 {ctx.author.mention} is now **{tag}**", allowed_mentions=discord.AllowedMentions.none())
+    except discord.Forbidden:
+        # Bots can't rename the server owner or anyone with a role above theirs
+        await ctx.send(f"🎮 Your new gamertag is **{tag}**\n-# I couldn't change your nickname, so you'll have to set it yourself.")
+
+
 # ---------------- Help ----------------
 # Commands are listed automatically using their descriptions (the """docstring""").
 # Add new command names to a category here; anything not listed shows under "Other".
 
 HELP_CATEGORIES = {
-    "🎉 Fun": ["hello", "ping", "ben", "bugfact", "weather", "snipe", "quote", "tweet", "gif", "countdown"],
+    "🎉 Fun": ["hello", "ping", "ben", "bugfact", "weather", "snipe", "quote", "tweet", "gif", "countdown", "gamertag"],
     "🔊 Voice": ["spam", "sounds", "stop", "tts", "voices", "myvoice"],
     "🖼️ Server icon": ["season", "seticon", "refreshicon"],
     "⚙️ Setup": ["quotechannel", "streamhere"],
