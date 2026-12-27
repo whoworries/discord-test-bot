@@ -1199,19 +1199,45 @@ def random_gamertag():
     return f"{word1}{word2}{number}"[:32]   # Discord nicknames max out at 32 characters
 
 
+GAMERTAG_SPIN_DELAYS = [0.4, 0.5, 0.6, 0.8, 1.0, 1.3]   # gets slower each tick, like a wheel winding down
+SLOT_FACES = ["🎰", "🎲", "🍒", "💎", "7️⃣", "🔔", "🍋", "⭐"]
+
+
+def spin_frame(tag):
+    reels = " ".join(random.choice(SLOT_FACES) for _ in range(3))
+    return f"{reels}  **ROLLING...**\n`{tag}`"
+
+
 @bot.hybrid_command()
 async def gamertag(ctx):
-    """Gives you a random old Xbox style gamertag (and sets it as your nickname if it can)."""
+    """Spins up a random old Xbox style gamertag (and sets it as your nickname if it can)."""
     tag = random_gamertag()
+
+    # Spin through random tags, slowing down, then land on the real one.
+    # (6 edits over ~4.6s stays under Discord's edit rate limit.)
+    msg = await ctx.send(spin_frame(random_gamertag()))
+    for delay in GAMERTAG_SPIN_DELAYS:
+        await asyncio.sleep(delay)
+        try:
+            await msg.edit(content=spin_frame(random_gamertag()))
+        except discord.HTTPException:
+            break
+    await asyncio.sleep(0.8)
+
     if ctx.guild is None:
-        await ctx.send(f"🎮 Your new gamertag is **{tag}**")
-        return
+        result = f"🎰 💎 💎 💎  **JACKPOT!**\nYour new gamertag is **{tag}**"
+    else:
+        try:
+            await ctx.author.edit(nick=tag, reason="/gamertag")
+            result = f"🎰 💎 💎 💎  **JACKPOT!**\n{ctx.author.mention} is now **{tag}**"
+        except discord.Forbidden:
+            # Bots can't rename the server owner or anyone with a role above theirs
+            result = (f"🎰 💎 💎 💎  **JACKPOT!**\nYour new gamertag is **{tag}**\n"
+                      f"-# I couldn't change your nickname, so you'll have to set it yourself.")
     try:
-        await ctx.author.edit(nick=tag, reason="/gamertag")
-        await ctx.send(f"🎮 {ctx.author.mention} is now **{tag}**", allowed_mentions=discord.AllowedMentions.none())
-    except discord.Forbidden:
-        # Bots can't rename the server owner or anyone with a role above theirs
-        await ctx.send(f"🎮 Your new gamertag is **{tag}**\n-# I couldn't change your nickname, so you'll have to set it yourself.")
+        await msg.edit(content=result, allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException:
+        await ctx.send(result, allowed_mentions=discord.AllowedMentions.none())
 
 
 # ---------------- Help ----------------
