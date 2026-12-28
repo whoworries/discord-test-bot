@@ -1,6 +1,7 @@
 import random
 
 import os
+import time
 import sys
 import asyncio
 import aiohttp
@@ -1240,13 +1241,74 @@ async def gamertag(ctx):
         await ctx.send(result, allowed_mentions=discord.AllowedMentions.none())
 
 
+# ---------------- Voice join alerts ----------------
+# /vcalert @someone -> the bot DMs you when that person joins a voice channel. Run it again to turn it off.
+
+VCALERTS_FILE = Path(__file__).parent / "vcalerts.json"
+VCALERT_COOLDOWN = 300          # seconds; stops repeat DMs if they disconnect/reconnect a bunch
+_vcalert_last = {}              # (watcher id, target id) -> time of last DM
+
+
+def load_vcalerts():
+    try:
+        return json.loads(VCALERTS_FILE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_vcalerts(data):
+    VCALERTS_FILE.write_text(json.dumps(data, indent=2))
+
+
+@bot.hybrid_command()
+@commands.guild_only()
+@app_commands.describe(member="The person to get a DM about when they join a voice channel")
+async def vcalert(ctx, member: discord.Member):
+    """DMs you when someone joins a voice channel. Run it again to turn it off."""
+    if member.id == ctx.author.id:
+        await ctx.send("You'll probably notice when you join a call.", ephemeral=True)
+        return
+    data = load_vcalerts()
+    watchers = data.setdefault(str(ctx.guild.id), {}).setdefault(str(member.id), [])
+    if ctx.author.id in watchers:
+        watchers.remove(ctx.author.id)
+        msg = f"🔕 You'll stop getting DMs when **{member.display_name}** joins a call."
+    else:
+        watchers.append(ctx.author.id)
+        msg = f"🔔 I'll DM you when **{member.display_name}** joins a call."
+    save_vcalerts(data)
+    await ctx.send(msg, ephemeral=True)
+
+
+@bot.listen("on_voice_state_update")
+async def send_vcalerts(member, before, after):
+    if after.channel is None or before.channel is not None:
+        return   # only care about joining a call, not leaving, moving or muting
+    watchers = load_vcalerts().get(str(member.guild.id), {}).get(str(member.id), [])
+    now = time.time()
+    for watcher_id in watchers:
+        watcher = member.guild.get_member(watcher_id)
+        if watcher is None:
+            continue
+        if watcher.voice and watcher.voice.channel == after.channel:
+            continue   # they're already in the call, they can see it
+        key = (watcher_id, member.id)
+        if now - _vcalert_last.get(key, 0) < VCALERT_COOLDOWN:
+            continue
+        _vcalert_last[key] = now
+        try:
+            await watcher.send(f"🔊 **{member.display_name}** just joined **{after.channel.name}** in {member.guild.name}")
+        except discord.HTTPException:
+            pass   # their DMs are closed
+
+
 # ---------------- Help ----------------
 # Commands are listed automatically using their descriptions (the """docstring""").
 # Add new command names to a category here; anything not listed shows under "Other".
 
 HELP_CATEGORIES = {
     "🎉 Fun": ["hello", "ping", "ben", "bugfact", "weather", "snipe", "quote", "tweet", "gif", "countdown", "gamertag"],
-    "🔊 Voice": ["spam", "sounds", "stop", "tts", "voices", "myvoice"],
+    "🔊 Voice": ["spam", "sounds", "stop", "tts", "voices", "myvoice", "vcalert"],
     "🖼️ Server icon": ["season", "seticon", "refreshicon"],
     "⚙️ Setup": ["quotechannel", "streamhere"],
 }
